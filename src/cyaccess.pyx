@@ -2,6 +2,7 @@
 
 cimport cython
 from libc.stdint cimport int64_t
+from libc.limits cimport INT_MAX
 from libcpp cimport bool
 from libcpp.vector cimport vector
 from libcpp.string cimport string
@@ -32,6 +33,7 @@ cdef extern from "accessibility.h" namespace "MTC::accessibility":
         vector[vector[int]] Routes(vector[int], vector[int], int)
         double Distance(int, int, int)
         vector[double] Distances(vector[int], vector[int], int)
+        void DistancesRaw(const int*, const int*, double*, int, int) except +
         vector[vector[pair[int64_t, float]]] Range(vector[int64_t], float, int, vector[int64_t])
         void precomputeRangeQueries(double)
 
@@ -72,6 +74,8 @@ cdef np.ndarray[np.int32_t, ndim=2] convert_2D_vector_to_array_int(
 
 cdef class cyaccess:
     cdef Accessibility * access
+    cdef int node_count
+    cdef int impedance_count
 
     def __cinit__(
         self,
@@ -92,6 +96,8 @@ cdef class cyaccess:
         # you're right, neither the node ids nor the location xys are used in here
         # anymore - I'm hesitant to out-and-out remove it as we might still use
         # it for something someday
+        self.node_count = len(node_ids)
+        self.impedance_count = edge_weights.shape[0]
         self.access = new Accessibility(len(node_ids), edges, edge_weights, twoway)
 
     def __dealloc__(self):
@@ -207,6 +213,35 @@ cdef class cyaccess:
         """
         return self.access.Distances(srcnodes, destnodes, impno)
     
+    def shortest_path_distances_raw(self,
+            np.ndarray[np.int32_t, ndim=1, mode="c"] srcnodes not None,
+            np.ndarray[np.int32_t, ndim=1, mode="c"] destnodes not None,
+            int impno=0):
+        """
+        srcnodes - contiguous internal node ids of origins
+        destnodes - contiguous internal node ids of destinations
+        impno - impedance id
+        """
+        if srcnodes.shape[0] != destnodes.shape[0]:
+            raise ValueError("Origin and destination counts must match")
+        if srcnodes.shape[0] > INT_MAX:
+            raise OverflowError("Query batch exceeds the internal index limit")
+        if not srcnodes.flags.aligned or not destnodes.flags.aligned:
+            raise ValueError("Internal node arrays must be aligned")
+        if impno < 0 or impno >= self.impedance_count:
+            raise ValueError("Invalid impedance index")
+        cdef int n = srcnodes.shape[0]
+        if n > 0:
+            if (srcnodes.min() < 0 or srcnodes.max() >= self.node_count or
+                    destnodes.min() < 0 or destnodes.max() >= self.node_count):
+                raise ValueError("Internal node index out of range")
+        cdef np.ndarray[np.float64_t, ndim=1, mode="c"] distances = np.empty(
+            n, dtype=np.float64)
+        if n > 0:
+            self.access.DistancesRaw(
+                <const int*>&srcnodes[0], <const int*>&destnodes[0], &distances[0], n, impno)
+        return distances
+
     def precompute_range(self, double radius):
         self.access.precomputeRangeQueries(radius)
 

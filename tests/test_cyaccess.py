@@ -131,6 +131,23 @@ def test_fixed_graph_shortest_path_distances(net):
     expected = node_pairs_and_distances[:, 2]
     assert np.array_equal(actual, expected)
 
+    sources = node_pairs_and_distances[:, 0].astype("int32")
+    targets = node_pairs_and_distances[:, 1].astype("int32")
+    raw_actual = net.shortest_path_distances_raw(sources, targets)
+    vector_actual = net.shortest_path_distances(sources, targets)
+    assert np.array_equal(raw_actual, expected)
+    assert np.array_equal(raw_actual, vector_actual)
+
+    assert net.shortest_path_distances_raw(
+        np.array([], dtype="int32"), np.array([], dtype="int32")
+    ).size == 0
+
+    with pytest.raises(ValueError):
+        net.shortest_path_distances_raw(sources.astype("int64"), targets)
+
+    with pytest.raises(ValueError):
+        net.shortest_path_distances_raw(sources[::2], targets[::2])
+
 
 '''
 # run this and watch the memory use in activity monitor
