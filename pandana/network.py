@@ -406,15 +406,15 @@ class Network:
                 )
             )
 
-        # map to internal node indexes
+        # Map missing IDs to an invalid index without a NaN-to-integer cast.
         nodes_a_idx = np.ascontiguousarray(
             self._node_indexes(pd.Series(nodes_a)).to_numpy(
-                dtype=INDEX_DTYPE, copy=False
+                dtype=INDEX_DTYPE, copy=False, na_value=-1
             )
         )
         nodes_b_idx = np.ascontiguousarray(
             self._node_indexes(pd.Series(nodes_b)).to_numpy(
-                dtype=INDEX_DTYPE, copy=False
+                dtype=INDEX_DTYPE, copy=False, na_value=-1
             )
         )
 

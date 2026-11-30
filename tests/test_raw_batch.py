@@ -142,7 +142,17 @@ def test_raw_known_fractional_multiedge_and_self_distances():
                           [0., .375, .25, 4294967.295])
 
 
-def test_public_unknown_query_id_raises(network):
+@pytest.mark.parametrize("invalid_side", ["origin", "destination"])
+@pytest.mark.parametrize("missing_kind", ["unknown", "nan"])
+def test_public_unknown_query_id_raises(network, invalid_side, missing_kind):
     ids = list(network.node_ids)
-    with pytest.raises(ValueError, match="out of range"):
-        network.shortest_path_lengths([ids[0]], [ids[-1] + 100], "length")
+    missing = max(ids) + 100 if missing_kind == "unknown" else np.nan
+    sources, targets = [ids[0]], [ids[-1]]
+    if invalid_side == "origin":
+        sources[0] = missing
+    else:
+        targets[0] = missing
+    # Missing IDs must not depend on platform-specific NaN-to-integer casts.
+    with np.errstate(invalid="raise"):
+        with pytest.raises(ValueError, match="out of range"):
+            network.shortest_path_lengths(sources, targets, "length")
