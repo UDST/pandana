@@ -82,7 +82,7 @@ cdef class cyaccess:
         np.ndarray[np.int32_t, ndim=1] node_ids,
         np.ndarray[np.float64_t, ndim=2] node_xys,
         np.ndarray[np.int32_t, ndim=2] edges,
-        np.ndarray[np.float64_t, ndim=2] edge_weights,
+        np.ndarray[np.float64_t, ndim=2] edge_weights not None,
         bool twoway=True
     ):
         """
@@ -222,6 +222,9 @@ cdef class cyaccess:
         destnodes - contiguous internal node ids of destinations
         impno - impedance id
         """
+        # Validate the buffer values, not overridable ndarray-subclass reductions.
+        srcnodes = np.asarray(srcnodes)
+        destnodes = np.asarray(destnodes)
         if srcnodes.shape[0] != destnodes.shape[0]:
             raise ValueError("Origin and destination counts must match")
         if srcnodes.shape[0] > INT_MAX:

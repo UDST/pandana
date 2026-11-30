@@ -1,8 +1,14 @@
+import os
+from pathlib import Path
+import subprocess
+import sys
+
 import numpy as np
 import pandas as pd
 import pytest
 
 from pandana import Network
+import pandana
 
 
 @pytest.fixture(scope="module")
@@ -82,3 +88,61 @@ def test_public_large_external_ids_directed_and_multiple_weights(network):
     assert lengths == [1., 4294967.295, 2.]
     assert network.shortest_path_lengths([ids[0]], [ids[1]], "time") == [3.]
     assert network.shortest_path_lengths([], [], "length") == []
+
+
+def test_constructor_rejects_null_weights_in_subprocess():
+    code = """
+import sys
+import numpy as np
+from pandana.cyaccess import cyaccess
+if sys.platform == 'win32':
+    import ctypes
+    ctypes.windll.kernel32.SetErrorMode(3)
+try:
+    cyaccess(np.arange(2, dtype=np.int32), np.zeros((2, 2)),
+             np.array([[0, 1]], dtype=np.int32), None)
+except (TypeError, ValueError):
+    print('NULL_WEIGHTS_REJECTED')
+else:
+    raise AssertionError('Null weights accepted')
+"""
+    env = dict(os.environ, PYTHONPATH=str(Path(pandana.__file__).resolve().parent.parent))
+    result = subprocess.run([sys.executable, "-c", code], env=env,
+                            capture_output=True, text=True, timeout=30)
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert "NULL_WEIGHTS_REJECTED" in result.stdout
+
+
+@pytest.mark.parametrize("side", [0, 1])
+@pytest.mark.parametrize("kind", ["masked", "overridden"])
+def test_raw_validates_underlying_subclass_values(network, side, kind):
+    class MisleadingArray(np.ndarray):
+        def min(self, *args, **kwargs):
+            return 0
+
+        def max(self, *args, **kwargs):
+            return 0
+
+    args = [np.array([0, 0], dtype=np.int32), np.array([1, 1], dtype=np.int32)]
+    invalid = np.array([-1, 0], dtype=np.int32)
+    args[side] = (np.ma.array(invalid, mask=[True, False]) if kind == "masked"
+                  else invalid.view(MisleadingArray))
+    with pytest.raises(ValueError, match="out of range"):
+        network.net.shortest_path_distances_raw(*args)
+
+
+def test_raw_known_fractional_multiedge_and_self_distances():
+    ids = [2**40 + i for i in range(3)]
+    net = Network(pd.Series([0., 1., 2.], index=ids), pd.Series([0.] * 3, index=ids),
+                  pd.Series(ids[:2]), pd.Series(ids[1:]),
+                  pd.DataFrame({"length": [.125, .25]}), twoway=False)
+    sources = np.array([0, 0, 1, 2], dtype=np.int32)
+    targets = np.array([0, 2, 2, 0], dtype=np.int32)
+    assert np.array_equal(net.net.shortest_path_distances_raw(sources, targets),
+                          [0., .375, .25, 4294967.295])
+
+
+def test_public_unknown_query_id_raises(network):
+    ids = list(network.node_ids)
+    with pytest.raises(ValueError, match="out of range"):
+        network.shortest_path_lengths([ids[0]], [ids[-1] + 100], "length")
