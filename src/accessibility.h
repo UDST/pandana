@@ -66,6 +66,10 @@ class Accessibility {
     vector<double> Distances(vector<int> sources, vector<int> targets,
                              int graphno = 0);
 
+    // shortest path distances using raw contiguous arrays
+    void DistancesRaw(const int* sources, const int* targets, double* distances,
+                      int n, int graphno = 0);
+
     // precompute the range queries and reuse them
     void precomputeRangeQueries(float radius);
 

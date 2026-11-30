@@ -162,16 +162,27 @@ Accessibility::Distances(
     
     int n = std::min(sources.size(), targets.size()); // in case lists don't match
     vector<double> distances(n);
+    this->DistancesRaw(sources.data(), targets.data(), distances.data(), n, graphno);
+    return distances;
+}
+
+
+void
+Accessibility::DistancesRaw(
+        const int* sources,
+        const int* targets,
+        double* distances,
+        int n,
+        int graphno) {
     
     #pragma omp parallel
     #pragma omp for schedule(guided)
     for (int i = 0 ; i < n ; i++) {
         distances[i] = this->ga[graphno]->Distance(
-            sources[i], 
-            targets[i], 
+            sources[i],
+            targets[i],
             omp_get_thread_num());
     }
-    return distances;
 }
 
 

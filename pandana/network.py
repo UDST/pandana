@@ -406,17 +406,23 @@ class Network:
                 )
             )
 
-        # map to internal node indexes
-        nodes_a_idx = self._node_indexes(pd.Series(nodes_a)).to_numpy(
-            dtype=INDEX_DTYPE, copy=False
+        # Map missing IDs to an invalid index without a NaN-to-integer cast.
+        nodes_a_idx = np.ascontiguousarray(
+            self._node_indexes(pd.Series(nodes_a)).to_numpy(
+                dtype=INDEX_DTYPE, copy=False, na_value=-1
+            )
         )
-        nodes_b_idx = self._node_indexes(pd.Series(nodes_b)).to_numpy(
-            dtype=INDEX_DTYPE, copy=False
+        nodes_b_idx = np.ascontiguousarray(
+            self._node_indexes(pd.Series(nodes_b)).to_numpy(
+                dtype=INDEX_DTYPE, copy=False, na_value=-1
+            )
         )
 
         imp_num = self._imp_name_to_num(imp_name)
 
-        lens = self.net.shortest_path_distances(nodes_a_idx, nodes_b_idx, imp_num)
+        lens = self.net.shortest_path_distances_raw(
+            nodes_a_idx, nodes_b_idx, imp_num
+        ).tolist()
 
         _warn_unconnected_shortest_paths(nodes_a, nodes_b, lens)
         return lens
